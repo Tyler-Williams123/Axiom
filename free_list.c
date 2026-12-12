@@ -1,6 +1,10 @@
 #include "ints.h"
 #include "free_list.h"
 
+#define META_DATA_FRONT (16)
+#define META_DATA_MEMORY (META_DATA_FRONT * 2)
+#define MIN_DATA (META_DATA_MEMORY + 8)
+
 typedef struct{
     u64 size;
     void* memory;
@@ -16,6 +20,11 @@ struct FreeList{
     FreeListNode* tail;
 };
 
+typedef struct{
+    u64 size;
+    FreeListNode* node;
+}BounderyTag;
+
 FreeList* free_list_init(){
     FreeList* list = (FreeList*)malloc(sizeof(FreeList));
     if(list == NULL){
@@ -25,39 +34,6 @@ FreeList* free_list_init(){
     list->head = NULL;
     list->tail = NULL;
     return list;
-}
-
-void free_list_add(FreeList* list, void* memory, u64 size){
-    if(list == NULL){
-        DEBUG_PRINT("Invalid parameters for free_list_add");
-        return;
-    }
-    else if(memory == NULL){
-        DEBUG_PRINT("Memory pointer is NULL in free_list_add");
-        return;
-    }
-    else if(size <= 0){
-        DEBUG_PRINT("Size <= 0 invalid for free_list_add");
-        return;
-    }
-
-    FreeListNode* new_node = (FreeListNode*)malloc(sizeof(FreeListNode));
-    if(new_node == NULL){
-        DEBUG_PRINT("Failed to allocate memory for FreeListNode");
-        return;
-    }
-
-    new_node->block.memory = memory;
-    new_node->block.size = size;
-    new_node->next = NULL;
-
-    if(list->head == NULL){
-        list->head = new_node;
-        list->tail = new_node;
-    } else {
-        list->tail->next = new_node;
-        list->tail = new_node;
-    }
 }
 
 void free_list_free(FreeList* list){
@@ -75,7 +51,43 @@ void free_list_free(FreeList* list){
     free(list);
 }
 
+void* free_list_add(FreeList* list, void* memory, u64 size){
+    if(list == NULL){
+        DEBUG_PRINT("Invalid parameters for free_list_add");
+        return;
+    }
+    else if(memory == NULL){
+        DEBUG_PRINT("Memory pointer is NULL in free_list_add");
+        return;
+    }
+    else if(size <= 0){
+        DEBUG_PRINT("Size <= 0 invalid for free_list_add");
+        return;
+    }
+
+    FreeListNode* new_node = (FreeListNode*)malloc(sizeof(FreeListNode));
+    if(new_node == NULL){
+        DEBUG_PRINT("Failed to allocate memory for FreeListNode");
+        return NULL;
+    }
+
+    new_node->block.memory = memory;
+    new_node->block.size = size;
+    new_node->next = NULL;
+
+    if(list->head == NULL){
+        list->head = new_node;
+        list->tail = new_node;
+    } else {
+        list->tail->next = new_node;
+        list->tail = new_node;
+    }
+
+    return &new_node;
+}
+
 void* free_list_request(FreeList* list, u64 size){
+    size = size + (8 - size % 8) % 8;
     if(list == NULL){
         DEBUG_PRINT("Cannot request from NULL list for free_list_request");
         return NULL;
@@ -91,6 +103,8 @@ void* free_list_request(FreeList* list, u64 size){
     while(current != NULL){
         if(current->block.size >= size){
             void* memory = current->block.memory;
+            ((u64*)memory)[0] = size | (u64)1;
+            ((u64*)memory)[size] = size | (u64)1;
 
             if(previous == NULL){
                 list->head = current->next;
@@ -102,12 +116,21 @@ void* free_list_request(FreeList* list, u64 size){
                 list->tail = previous;
             }
 
-            //split size need min size not sure where to put it 
-            if(current->block.size > 8){
-                // Split the block and add the remaining part back to the free list
+            void* new_node;
+            if(current->block.size > MIN_DATA){
+                new_node = free_list_add(list,
+                                         (void*)((u8*)memory + size + META_DATA_MEMORY),
+                                         current->block.size - (size + META_DATA_MEMORY));
             }
 
-            return memory;
+            ((BounderyTag*)memory)->size = size;
+            ((BounderyTag*)memory)->node = (FreeListNode*)new_node;
+
+            BounderyTag* footer = (BounderyTag*)((u8*)memory + size + META_DATA_MEMORY);
+            footer->size = size;
+            footer->node = (FreeListNode*)new_node;
+
+            return (u8*)memory + META_DATA_FRONT;
         }
         previous = current;
         current = current->next;
