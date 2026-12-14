@@ -1,8 +1,10 @@
+#include <stdlib.h>
+#include <stdio.h>
 #include "ints.h"
 #include "free_list.h"
 
-#define META_DATA_FRONT (16)
-#define META_DATA_MEMORY (META_DATA_FRONT * 2)
+#define BOUNDERY_TAG_SIZE (16)
+#define META_DATA_MEMORY (BOUNDERY_TAG_SIZE * 2)
 #define MIN_DATA (META_DATA_MEMORY + 8)
 
 typedef struct{
@@ -10,11 +12,13 @@ typedef struct{
     void* memory;
 }FreeBlock;
 
-typedef struct{
+typedef struct FreeListNode FreeListNode;
+
+struct FreeListNode{
     FreeBlock block;
     FreeListNode* prev;
     FreeListNode* next;
-} FreeListNode;
+};
 
 struct FreeList{
     FreeListNode* head;
@@ -29,7 +33,7 @@ typedef struct{
 FreeList* free_list_init(){
     FreeList* list = (FreeList*)malloc(sizeof(FreeList));
     if(list == NULL){
-        DEBUG_PRINT("Failed to allocate memory for FreeList");
+        printf("Failed to allocate memory for FreeList");
         return NULL;
     }
     list->head = NULL;
@@ -39,7 +43,7 @@ FreeList* free_list_init(){
 
 void free_list_free(FreeList* list){
     if(list == NULL){
-        DEBUG_PRINT("cannot free NULL list for free_list_free");
+        printf("cannot free NULL list for free_list_free");
         return;
     }
 
@@ -54,28 +58,28 @@ void free_list_free(FreeList* list){
 
 void* free_list_add(FreeList* list, void* memory, u64 size){
     if(list == NULL){
-        DEBUG_PRINT("Invalid parameters for free_list_add");
-        return;
+        printf("Invalid parameters for free_list_add");
+        return NULL;
     }
     else if(memory == NULL){
-        DEBUG_PRINT("Memory pointer is NULL in free_list_add");
-        return;
+        printf("Memory pointer is NULL in free_list_add");
+        return NULL;
     }
     else if(size <= 0){
-        DEBUG_PRINT("Size <= 0 invalid for free_list_add");
-        return;
+        printf("Size <= 0 invalid for free_list_add");
+        return NULL;
     }
 
     FreeListNode* new_node = (FreeListNode*)malloc(sizeof(FreeListNode));
     if(new_node == NULL){
-        DEBUG_PRINT("Failed to allocate memory for FreeListNode");
+        printf("Failed to allocate memory for FreeListNode");
         return NULL;
     }
 
     ((BounderyTag*)memory)->size = size | 1;
     ((BounderyTag*)memory)->node = (FreeListNode*)new_node;
 
-    BounderyTag* footer = (BounderyTag*)((u8*)memory + size);
+    BounderyTag* footer = (BounderyTag*)((u8*)memory + BOUNDERY_TAG_SIZE + size);
     footer->size = size | 1;
     footer->node = (FreeListNode*)new_node;
 
@@ -92,17 +96,17 @@ void* free_list_add(FreeList* list, void* memory, u64 size){
         list->tail = new_node;
     }
 
-    return &new_node;
+    return new_node;
 }
 
 void* free_list_request(FreeList* list, u64 size){
     size = size + (8 - size % 8) % 8;
     if(list == NULL){
-        DEBUG_PRINT("Cannot request from NULL list for free_list_request");
+        printf("Cannot request from NULL list for free_list_request");
         return NULL;
     }
     else if(size <= 0){
-        DEBUG_PRINT("Size <= 0 invalid for free_list_request");
+        printf("Size <= 0 invalid for free_list_request");
         return NULL;
     }
 
@@ -111,21 +115,22 @@ void* free_list_request(FreeList* list, u64 size){
     while(current != NULL){
         if(current->block.size >= size){
             void* memory = current->block.memory;
-            ((u64*)memory)[0] = size | (u64)1;
-            ((u64*)memory)[size] = size | (u64)1;
 
             if(current->prev == NULL){
                 list->head = current->next;
+                current->next->prev = NULL;
             } else {
                 current->prev->next = current->next;
+                current->next->prev = current->prev;
             }
 
             if(current == list->tail){
                 list->tail = current->prev;
+                current->prev = NULL;
             }
 
             void* new_node;
-            if(current->block.size > MIN_DATA){
+            if(current->block.size - (size + META_DATA_MEMORY) > MIN_DATA){
                 new_node = free_list_add(list,
                                          (void*)((u8*)memory + size + META_DATA_MEMORY),
                                          current->block.size - (size + META_DATA_MEMORY));
@@ -134,16 +139,16 @@ void* free_list_request(FreeList* list, u64 size){
             ((BounderyTag*)memory)->size = size;
             ((BounderyTag*)memory)->node = NULL;
 
-            BounderyTag* footer = (BounderyTag*)((u8*)memory + size + META_DATA_MEMORY);
+            BounderyTag* footer = (BounderyTag*)((u8*)memory + size + BOUNDERY_TAG_SIZE);
             footer->size = size;
             footer->node = NULL;
 
-            return (u8*)memory + META_DATA_FRONT;
+            return (u8*)memory + BOUNDERY_TAG_SIZE;
         }
         current = current->next;
     }
 
-    DEBUG_PRINT("No suitable block found in free_list_request");
+    printf("No suitable block found in free_list_request");
     return NULL;
 }
 
@@ -155,19 +160,22 @@ void* free_list_request(FreeList* list, u64 size){
  * @param freed_on_left true if the freed block is on the left
  */
 void _merge_blocks(FreeList* list, void* unfreed_block, void* freed_block, b8 freed_on_left){
-    BounderyTag* freed_meta_data = ((BounderyTag*)((u8*)freed_block - META_DATA_FRONT));
-    BounderyTag* unfreed_meta_data = ((BounderyTag*)((u8*)unfreed_block - META_DATA_FRONT));
+    BounderyTag* freed_meta_data = ((BounderyTag*)((u8*)freed_block - BOUNDERY_TAG_SIZE));
+    BounderyTag* unfreed_meta_data = ((BounderyTag*)((u8*)unfreed_block - BOUNDERY_TAG_SIZE));
 
     FreeListNode* node = freed_meta_data->node;
     
     if(node->prev == NULL){
         list->head = node->next;
+        node->next->prev = NULL;
     } else {
         node->prev->next = node->next;
+        node->next->prev = node->prev;
     }
     
     if(node == list->tail){
         list->tail = node->prev;
+        node->prev = NULL;
     }
 
     u64 size = freed_meta_data->size + unfreed_meta_data->size + META_DATA_MEMORY;
@@ -176,19 +184,19 @@ void _merge_blocks(FreeList* list, void* unfreed_block, void* freed_block, b8 fr
 }
 
 void free_list_free_block(FreeList* list, void* memory){
-    memory = (u8*)memory - META_DATA_FRONT;
+    memory = (u8*)memory - BOUNDERY_TAG_SIZE;
     BounderyTag meta_data = *((BounderyTag*)memory);
 
-    BounderyTag* prev = (BounderyTag*)((u8*)memory - META_DATA_FRONT);
-    BounderyTag* next = (BounderyTag*)((u8*)memory + META_DATA_MEMORY + meta_data.size + META_DATA_FRONT);
+    BounderyTag* prev = (BounderyTag*)((u8*)memory - BOUNDERY_TAG_SIZE);
+    BounderyTag* next = (BounderyTag*)((u8*)memory + META_DATA_MEMORY + meta_data.size);
 
     b8 merged = FALSE;
     if (prev->size & (u64)1){
-        _merge_blocks(list, memory, (u8*)prev - prev->size, TRUE);
+        _merge_blocks(list, memory + BOUNDERY_TAG_SIZE, (u8*)prev - prev->size, TRUE);
         merged = TRUE;
     }
     if (next->size & (u64)1){
-        _merge_blocks(list, memory, (u8*)next + next->size, FALSE);
+        _merge_blocks(list, memory + BOUNDERY_TAG_SIZE, (u8*)next + BOUNDERY_TAG_SIZE, FALSE);
         merged = TRUE;
     }
 
