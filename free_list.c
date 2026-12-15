@@ -158,8 +158,9 @@ void* free_list_request(FreeList* list, u64 size){
  * @param unfreed_block pointer to the user data in the unfreed block
  * @param freed_block pointer to the user data in the freed block
  * @param freed_on_left true if the freed block is on the left
+ * @return pointer to the user data of the combined block
  */
-void _merge_blocks(FreeList* list, void* unfreed_block, void* freed_block, b8 freed_on_left){
+void* _merge_blocks(FreeList* list, void* unfreed_block, void* freed_block, b8 freed_on_left){
     BounderyTag* freed_meta_data = ((BounderyTag*)((u8*)freed_block - BOUNDERY_TAG_SIZE));
     BounderyTag* unfreed_meta_data = ((BounderyTag*)((u8*)unfreed_block - BOUNDERY_TAG_SIZE));
 
@@ -180,27 +181,38 @@ void _merge_blocks(FreeList* list, void* unfreed_block, void* freed_block, b8 fr
 
     u64 size = freed_meta_data->size + unfreed_meta_data->size + META_DATA_MEMORY;
 
-    free_list_add(list, freed_on_left ? freed_block : unfreed_block, size);
+    if(freed_on_left){
+        freed_meta_data->size = size;
+        ((BounderyTag*)((u8*)unfreed_meta_data + unfreed_meta_data->size + BOUNDERY_TAG_SIZE))->size = size;
+    }
+    else{
+        unfreed_meta_data->size = size;
+        ((BounderyTag*)((u8*)freed_meta_data + freed_meta_data->size + BOUNDERY_TAG_SIZE))->size = size;
+    }
+
+    return freed_on_left ? freed_block : unfreed_block;
 }
 
 void free_list_free_block(FreeList* list, void* memory){
     memory = (u8*)memory - BOUNDERY_TAG_SIZE;
-    BounderyTag meta_data = *((BounderyTag*)memory);
+    BounderyTag* meta_data = ((BounderyTag*)memory);
 
     BounderyTag* prev = (BounderyTag*)((u8*)memory - BOUNDERY_TAG_SIZE);
-    BounderyTag* next = (BounderyTag*)((u8*)memory + META_DATA_MEMORY + meta_data.size);
+    BounderyTag* next = (BounderyTag*)((u8*)memory + META_DATA_MEMORY + meta_data->size);
 
     b8 merged = FALSE;
     if (prev->size & (u64)1){
-        _merge_blocks(list, memory + BOUNDERY_TAG_SIZE, (u8*)prev - prev->size, TRUE);
+        memory = _merge_blocks(list, memory + BOUNDERY_TAG_SIZE, (u8*)prev - prev->size, TRUE);
+        memory = (u8*)memory - BOUNDERY_TAG_SIZE;
         merged = TRUE;
     }
     if (next->size & (u64)1){
-        _merge_blocks(list, memory + BOUNDERY_TAG_SIZE, (u8*)next + BOUNDERY_TAG_SIZE, FALSE);
+        memory = _merge_blocks(list, memory + BOUNDERY_TAG_SIZE, (u8*)next + BOUNDERY_TAG_SIZE, FALSE);
+        memory = (u8*)memory - BOUNDERY_TAG_SIZE;
         merged = TRUE;
     }
 
-    if(!merged){
-        free_list_add(list, memory, meta_data.size);
-    }
+    meta_data = ((BounderyTag*)memory);
+
+    free_list_add(list, memory + BOUNDERY_TAG_SIZE, meta_data->size);
 }
