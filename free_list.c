@@ -181,7 +181,7 @@ void free_list_free_block(FreeList* list, void* memory){
     u64 size = meta_data->size;
     if (prev->size & (u64)1){
         memory = (u8*)memory - META_DATA_MEMORY - (prev->size & ~(u64)1);
-        size += META_DATA_MEMORY + prev->size;
+        size += META_DATA_MEMORY + (prev->size & ~(u64)1);
         _remove_node(list, prev->node);
     }
     if (next->size & (u64)1){
