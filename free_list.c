@@ -76,8 +76,9 @@ void* free_list_add(FreeList* list, void* memory, u64 size){
         return NULL;
     }
 
-    ((BounderyTag*)memory)->size = size | 1;
-    ((BounderyTag*)memory)->node = (FreeListNode*)new_node;
+    void* header = (u8*)memory - BOUNDERY_TAG_SIZE;
+    ((BounderyTag*)header)->size = size | 1;
+    ((BounderyTag*)header)->node = (FreeListNode*)new_node;
 
     BounderyTag* footer = (BounderyTag*)((u8*)memory + BOUNDERY_TAG_SIZE + size);
     footer->size = size | 1;
