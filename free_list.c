@@ -25,6 +25,9 @@ struct FreeList{
     FreeListNode* tail;
 };
 
+/**
+ * @note size is user data size
+ */
 typedef struct{
     u64 size;
     FreeListNode* node;
@@ -76,11 +79,11 @@ void* free_list_add(FreeList* list, void* memory, u64 size){
         return NULL;
     }
 
-    void* header = (u8*)memory - BOUNDERY_TAG_SIZE;
-    ((BounderyTag*)header)->size = size | 1;
-    ((BounderyTag*)header)->node = (FreeListNode*)new_node;
+    BounderyTag* header = (BounderyTag*)((u8*)memory - BOUNDERY_TAG_SIZE);
+    header->size = size | 1;
+    header->node = (FreeListNode*)new_node;
 
-    BounderyTag* footer = (BounderyTag*)((u8*)memory + BOUNDERY_TAG_SIZE + size);
+    BounderyTag* footer = (BounderyTag*)((u8*)memory + size);
     footer->size = size | 1;
     footer->node = (FreeListNode*)new_node;
 
@@ -148,19 +151,22 @@ void* free_list_request(FreeList* list, u64 size){
         if(current->block.size >= size){
             void* memory = current->block.memory;
 
-            void* new_node;
             if(current->block.size > MIN_DATA + size + META_DATA_MEMORY){
-                new_node = free_list_add(list,
-                                         (void*)((u8*)memory + size + META_DATA_MEMORY),
-                                         current->block.size - (size + META_DATA_MEMORY));
+                free_list_add(list,
+                              (void*)((u8*)memory + size + META_DATA_MEMORY),
+                              current->block.size - (size + META_DATA_MEMORY));
+            }
+            else{
+                size = current->block.size;
             }
 
             _remove_node(list, current);
 
-            ((BounderyTag*)memory)->size = size;
-            ((BounderyTag*)memory)->node = NULL;
+            BounderyTag* header = memory - BOUNDERY_TAG_SIZE;
+            header->size = size;
+            header->node = NULL;
 
-            BounderyTag* footer = (BounderyTag*)((u8*)memory + size + BOUNDERY_TAG_SIZE);
+            BounderyTag* footer = (BounderyTag*)((u8*)memory + size);
             footer->size = size;
             footer->node = NULL;
 
