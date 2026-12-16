@@ -108,7 +108,7 @@ void* free_list_add(FreeList* list, void* memory, u64 size){
  * @param list the list to remove node fro,
  * @param node the node to remove
  */
-void _remove_node(FreeList* list, FreeListNode* node){
+static void _remove_node(FreeList* list, FreeListNode* node){
     if(list->head->next == NULL){
         list->head = NULL;
         list->tail = NULL;
