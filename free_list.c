@@ -105,7 +105,7 @@ void* free_list_add(FreeList* list, void* memory, u64 size){
  * @param node the node to remove
  */
 void _remove_node(FreeList* list, FreeListNode* node){
-    if(list->head->next = NULL){
+    if(list->head->next == NULL){
         list->head = NULL;
         list->tail = NULL;
         
@@ -147,14 +147,14 @@ void* free_list_request(FreeList* list, u64 size){
         if(current->block.size >= size){
             void* memory = current->block.memory;
 
-            _remove_node(list, current);
-
             void* new_node;
             if(current->block.size - (size + META_DATA_MEMORY) > MIN_DATA){
                 new_node = free_list_add(list,
                                          (void*)((u8*)memory + size + META_DATA_MEMORY),
                                          current->block.size - (size + META_DATA_MEMORY));
             }
+
+            _remove_node(list, current);
 
             ((BounderyTag*)memory)->size = size;
             ((BounderyTag*)memory)->node = NULL;
