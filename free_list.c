@@ -149,7 +149,7 @@ void* free_list_request(FreeList* list, u64 size){
             void* memory = current->block.memory;
 
             void* new_node;
-            if(current->block.size - (size + META_DATA_MEMORY) > MIN_DATA){
+            if(current->block.size > MIN_DATA + size + META_DATA_MEMORY){
                 new_node = free_list_add(list,
                                          (void*)((u8*)memory + size + META_DATA_MEMORY),
                                          current->block.size - (size + META_DATA_MEMORY));
