@@ -170,7 +170,7 @@ void* free_list_request(FreeList* list, u64 size){
             footer->size = size;
             footer->node = NULL;
 
-            return (u8*)memory + BOUNDERY_TAG_SIZE;
+            return memory;
         }
         current = current->next;
     }
