@@ -12,17 +12,10 @@ typedef struct{
     void* memory;
 }FreeBlock;
 
-typedef struct FreeListNode FreeListNode;
-
 struct FreeListNode{
     FreeBlock block;
     FreeListNode* prev;
     FreeListNode* next;
-};
-
-struct FreeList{
-    FreeListNode* head;
-    FreeListNode* tail;
 };
 
 /**
@@ -33,15 +26,18 @@ typedef struct{
     FreeListNode* node;
 }BounderyTag;
 
-FreeList* free_list_init(){
+FreeList free_list_init(){
     FreeList* list = (FreeList*)malloc(sizeof(FreeList));
     if(list == NULL){
         printf("Failed to allocate memory for FreeList");
-        return NULL;
+        return (FreeList){
+            .head = (void*)1,
+            .tail = (void*)1
+        };
     }
     list->head = NULL;
     list->tail = NULL;
-    return list;
+    return *list;
 }
 
 void free_list_free(FreeList* list){

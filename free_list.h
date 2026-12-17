@@ -1,12 +1,17 @@
 #pragma once
 
-typedef struct FreeList FreeList;
+typedef struct FreeListNode FreeListNode;
+
+typedef struct{
+    FreeListNode* head;
+    FreeListNode* tail;
+}FreeList;
 
 /**
  * @brief Initializes a new FreeList.
  * @return A pointer to the newly initialized FreeList, or NULL if initialization fails.
  */
-FreeList* free_list_init();
+FreeList free_list_init();
 
 /**
  * @brief Frees all nodes in the FreeList and the list itself.
@@ -36,3 +41,8 @@ void* free_list_request(FreeList* list, u64 size);
  * @param memory pointer to the users data in the block to be freed.
  */
 void free_list_free_block(FreeList* list, void* memory);
+
+
+static inline b8 free_list_is_null(FreeList* list){
+    return list->head == (FreeListNode*)1 && list->tail == (FreeListNode*)1;
+}
